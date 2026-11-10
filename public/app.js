@@ -2,6 +2,8 @@
 // Invoice data now syncs via Cloudflare D1 (storage.js), business profiles stay in localStorage.
 
 import { getInvoices, getInvoice, saveInvoice, deleteInvoice } from './storage.js';
+import { getQuotations, getQuotation, saveQuotation, deleteQuotation, convertQuotation } from './quotations-storage.js';
+import { BUSINESS_CONFIG } from './config/business.js?v=20261110';
 
 /* ======== BUSINESS PROFILES (localStorage — unchanged) ======== */
 const STORAGE_KEYS = {
@@ -321,25 +323,17 @@ const NICHES = {
 
 const DEFAULT_BUSINESSES = {
   jersey: {
-    name: "HANENNKAM RISE VENTURES",
-    email: "bvrcodeapparel@gmail.com",
-    phone: "+60 16-823 4659",
-    address: "A-G-13, Tower 1,\nDhuam University Village,\nPekan, 26600, Pahang, MY",
-    ssmNo: "003629343-U",
-    bankAccountName: "HANENNKAM RISE VENTURES ENT.",
-    bankName: "MAYBANK",
-    bankAccountNo: "506230638578",
     defaultNotes:
       "1. Semua cek hendaklah dicross dan dibayar kepada akaun di atas atau direct bank-in.\n" +
       "2. Barangan yang dijual tidak boleh dipulangkan atau dibayar balik.\n" +
       "3. Bayaran deposit 50% diperlukan untuk semua pesanan sebelum pemprosesan.",
-    signerName: "",
-    signatureData: "",
   },
 };
 
 /* ======== State ======== */
+let currentTab = 'invoices';       // 'invoices' | 'quotations'
 let currentInvoiceId = null;
+let currentQuoteId = null;
 let settingsNiche = "jersey";
 
 /* ======== Helpers ======== */
@@ -391,7 +385,7 @@ function emptyBusiness() {
     email: "",
     phone: "",
     address: "",
-    ssmNo: "003629343-U",
+    ssmNo: "",
     bankAccountName: "",
     bankName: "",
     bankAccountNo: "",
@@ -405,7 +399,19 @@ function getBusinesses() {
   const stored = loadJSON(STORAGE_KEYS.businesses, {});
   const merged = {};
   Object.keys(NICHES).forEach((id) => {
-    merged[id] = { ...emptyBusiness(), ...DEFAULT_BUSINESSES[id], ...stored[id] };
+    const saved = stored[id];
+    const overrides = saved && typeof saved === "object" ? { ...saved } : {};
+    Object.keys(overrides).forEach((key) => {
+      if (typeof overrides[key] === "string" && !overrides[key].trim()) {
+        delete overrides[key];
+      }
+    });
+    merged[id] = {
+      ...emptyBusiness(),
+      ...BUSINESS_CONFIG,
+      ...DEFAULT_BUSINESSES[id],
+      ...overrides,
+    };
   });
   return merged;
 }
@@ -428,6 +434,16 @@ async function suggestInvoiceNumber() {
     return `I-${String(num).padStart(4, "0")}`;
   } catch {
     return `I-${String(Date.now() % 10000).padStart(4, "0")}`;
+  }
+}
+
+async function suggestQuoteNumber() {
+  try {
+    const quotes = await getQuotations();
+    const num = quotes.length + 1;
+    return `Q-${String(num).padStart(4, "0")}`;
+  } catch {
+    return `Q-${String(Date.now() % 10000).padStart(4, "0")}`;
   }
 }
 
@@ -467,15 +483,45 @@ function buildServiceOptionsHTML(niche, selected) {
 
 function escapeAttr(str) {
   return String(str)
-    .replace(/&/g, "&")
-    .replace(/"/g, """)
-    .replace(/</g, "<");
+    .replace(/&/g, "\x26amp;")
+    .replace(/"/g, "\x26quot;")
+    .replace(/</g, "\x26lt;");
 }
 
 function escapeHTML(str) {
   const div = document.createElement("div");
   div.textContent = str;
   return div.innerHTML;
+}
+
+/* ======== Status Options ======== */
+const STATUS_OPTIONS = {
+  invoices: [
+    { value: 'draft', label: 'Draf' },
+    { value: 'sent', label: 'Dihantar' },
+    { value: 'paid', label: 'Dibayar' },
+    { value: 'overdue', label: 'Tertunggak' },
+  ],
+  quotations: [
+    { value: 'draft', label: 'Draf' },
+    { value: 'sent', label: 'Dihantar' },
+    { value: 'accepted', label: 'Diterima' },
+    { value: 'rejected', label: 'Ditolak' },
+    { value: 'expired', label: 'Luput' },
+  ],
+};
+
+function setStatusOptions(tab) {
+  const select = $("#doc-status");
+  if (!select) return;
+  select.innerHTML = '';
+  const options = STATUS_OPTIONS[tab] || STATUS_OPTIONS.invoices;
+  options.forEach(opt => {
+    const el = document.createElement('option');
+    el.value = opt.value;
+    el.textContent = opt.label;
+    select.appendChild(el);
+  });
 }
 
 /* ======== Line Items ======== */
@@ -494,6 +540,7 @@ function getLineItemsFromDOM() {
     description: getLineDescription(row),
     qty: parseFloat(row.querySelector(".line-qty").value) || 0,
     rate: parseFloat(row.querySelector(".line-rate").value) || 0,
+    notes: (row.querySelector(".line-notes")?.value || "").trim(),
   }));
 }
 
@@ -554,6 +601,7 @@ function createLineItemRow(item = { description: "", qty: 1, rate: 0 }, index = 
       <input type="text" class="line-custom" placeholder="Nyatakan perkhidmatan..." value="${escapeAttr(
         isKnown ? "" : item.description
       )}" ${selected === "Custom" ? "" : "hidden"}>
+      <textarea class="line-notes" rows="2" placeholder="Details apa yang included (optional)">${escapeHTML(item.notes || "")}</textarea>
     </td>
     <td><input type="number" class="line-qty" min="0" step="1" inputmode="numeric" value="${item.qty}"></td>
     <td><input type="number" class="line-rate" min="0" step="0.01" inputmode="decimal" value="${item.rate}"></td>
@@ -637,8 +685,10 @@ function syncMobileFromDesktop() {
     const serviceClone = descCell.querySelector(".line-service").cloneNode(true);
     const customClone = descCell.querySelector(".line-custom").cloneNode(true);
     customClone.hidden = descCell.querySelector(".line-custom").hidden;
+    const notesClone = descCell.querySelector(".line-notes").cloneNode(true);
     slot.appendChild(serviceClone);
     slot.appendChild(customClone);
+    slot.appendChild(notesClone);
 
     serviceClone.addEventListener("change", () => {
       descCell.querySelector(".line-service").value = serviceClone.value;
@@ -650,6 +700,11 @@ function syncMobileFromDesktop() {
 
     customClone.addEventListener("input", () => {
       descCell.querySelector(".line-custom").value = customClone.value;
+      updateTotals();
+    });
+
+    notesClone.addEventListener("input", () => {
+      descCell.querySelector(".line-notes").value = notesClone.value;
       updateTotals();
     });
 
@@ -686,7 +741,7 @@ function onNicheChange() {
 
 function collectFormData() {
   return {
-    id: currentInvoiceId,
+    id: currentTab === 'invoices' ? currentInvoiceId : currentQuoteId,
     niche: getCurrentNiche(),
     invoiceNumber: $("#invoice-number").value.trim(),
     issueDate: $("#issue-date").value,
@@ -698,12 +753,13 @@ function collectFormData() {
     lineItems: getLineItemsFromDOM(),
     taxRate: parseFloat($("#tax-rate").value) || 0,
     notes: $("#notes").value.trim(),
+    status: $("#doc-status").value || 'draft',
   };
 }
 
 function validateForm() {
   if (!$("#invoice-number").value.trim()) {
-    alert("No. invois diperlukan.");
+    alert(currentTab === 'quotations' ? "No. sebut harga diperlukan." : "No. invois diperlukan.");
     return false;
   }
   if (!$("#client-name").value.trim()) {
@@ -716,6 +772,45 @@ function validateForm() {
     return false;
   }
   return true;
+}
+
+/* ======== Tab Switching ======== */
+function switchTab(tab) {
+  currentTab = tab;
+  const isInvoices = tab === 'invoices';
+
+  // Toggle CSS active class on tab buttons
+  $$('#tab-toggle .tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+
+  // Toggle sidebar sections
+  $("#sidebar-section-invoices").hidden = !isInvoices;
+  $("#sidebar-section-quotations").hidden = isInvoices;
+
+  // Toggle editor UI
+  $("#convert-btn").hidden = isInvoices;
+  $("#download-pdf-btn").hidden = !isInvoices;
+  $("#delete-btn").textContent = isInvoices ? 'Padam Invois' : 'Padam Sebut Harga';
+
+  // Update date label text
+  const dateLabel = $(".date-label-text");
+  if (dateLabel) {
+    dateLabel.textContent = isInvoices ? 'Tarikh Akhir Bayar' : 'Sah Sehingga';
+  }
+
+  // Update new-record button text
+  $("#new-record-btn").textContent = isInvoices ? '+ Invois Baru' : '+ Sebut Harga Baru';
+
+  // Populate status options for this tab
+  setStatusOptions(tab);
+
+  // Switch to appropriate new record
+  if (isInvoices) {
+    newInvoice();
+  } else {
+    newQuotation();
+  }
 }
 
 /* ======== Save / Load / Delete via D1 ======== */
@@ -751,6 +846,8 @@ async function loadInvoice(id) {
     if (!invoice) return;
 
     currentInvoiceId = invoice.id;
+    currentQuoteId = null;
+    currentTab = 'invoices';
     $("#business-niche").value = invoice.niche || "jersey";
     $("#invoice-number").value = invoice.invoiceNumber;
     $("#issue-date").value = invoice.issueDate;
@@ -761,6 +858,9 @@ async function loadInvoice(id) {
     $("#client-address").value = invoice.clientAddress || "";
     $("#tax-rate").value = invoice.taxRate ?? 0;
     $("#notes").value = invoice.notes || "";
+
+    setStatusOptions('invoices');
+    $("#doc-status").value = invoice.status || 'draft';
 
     $("#line-items-body").innerHTML = "";
     (invoice.lineItems.length ? invoice.lineItems : [{ description: "", qty: 1, rate: 0 }]).forEach(addLineItem);
@@ -783,18 +883,52 @@ function updateEditorMeta(invoice) {
 }
 
 async function newInvoice() {
+  currentTab = 'invoices';
   currentInvoiceId = null;
+  currentQuoteId = null;
   $("#invoice-form").reset();
   $("#business-niche").value = "jersey";
   $("#issue-date").value = todayISO();
+  $("#due-date").value = "";
   $("#invoice-number").value = await suggestInvoiceNumber();
   $("#line-items-body").innerHTML = "";
   addLineItem();
   $("#delete-btn").hidden = true;
+  $("#convert-btn").hidden = true;
+  $("#download-pdf-btn").hidden = false;
+  $("#due-date").closest('label').hidden = false;
+  const dateLabel = $(".date-label-text");
+  if (dateLabel) dateLabel.textContent = 'Tarikh Akhir Bayar';
   $("#editor-title").textContent = "Invois Baru";
   $("#editor-meta").textContent = "Isi butiran di bawah";
+  setStatusOptions('invoices');
   applyDefaultNotes();
   await renderInvoiceList();
+  updateTotals();
+}
+
+async function newQuotation() {
+  currentTab = 'quotations';
+  currentInvoiceId = null;
+  currentQuoteId = null;
+  $("#invoice-form").reset();
+  $("#business-niche").value = "jersey";
+  $("#issue-date").value = todayISO();
+  $("#due-date").value = todayISO(); // validUntil — reuse due-date field
+  $("#invoice-number").value = await suggestQuoteNumber();
+  $("#line-items-body").innerHTML = "";
+  addLineItem();
+  $("#delete-btn").hidden = true;
+  $("#convert-btn").hidden = true;
+  $("#download-pdf-btn").hidden = true;
+  $("#due-date").closest('label').hidden = false;
+  const dateLabel = $(".date-label-text");
+  if (dateLabel) dateLabel.textContent = 'Sah Sehingga';
+  $("#editor-title").textContent = "Sebut Harga Baru";
+  $("#editor-meta").textContent = "Isi butiran di bawah";
+  setStatusOptions('quotations');
+  applyDefaultNotes();
+  await renderQuotationList();
   updateTotals();
 }
 
@@ -808,6 +942,143 @@ async function deleteCurrentInvoice() {
     console.error("Failed to delete:", err);
   }
   await newInvoice();
+}
+
+/* ======== Quotation CRUD ======== */
+async function saveCurrentQuotation() {
+  if (!validateForm()) return;
+
+  const data = collectFormData();
+  try {
+    const saved = await saveQuotation({
+      ...data,
+      quoteNumber: data.invoiceNumber,
+      validUntil: data.dueDate,
+    });
+    currentQuoteId = saved.id;
+    $("#convert-btn").hidden = false;
+    $("#delete-btn").hidden = false;
+    $("#editor-title").textContent = saved.quoteNumber;
+    updateEditorMeta({ ...saved, clientName: saved.clientName, niche: saved.niche, issueDate: saved.issueDate });
+    await renderQuotationList();
+    flashSaveFeedback();
+  } catch (err) {
+    alert("Gagal menyimpan: " + err.message);
+  }
+}
+
+async function loadQuotation(id) {
+  try {
+    const quote = await getQuotation(id);
+    if (!quote) return;
+
+    currentQuoteId = quote.id;
+    currentInvoiceId = null;
+    currentTab = 'quotations';
+
+    $("#business-niche").value = quote.niche || "jersey";
+    $("#invoice-number").value = quote.quoteNumber;
+    $("#issue-date").value = quote.issueDate || "";
+    $("#due-date").value = quote.validUntil || "";
+    $("#client-name").value = quote.clientName;
+    $("#client-email").value = quote.clientEmail || "";
+    $("#client-phone").value = quote.clientPhone || "";
+    $("#client-address").value = quote.clientAddress || "";
+    $("#tax-rate").value = quote.taxRate ?? 0;
+    $("#notes").value = quote.notes || "";
+
+    $("#line-items-body").innerHTML = "";
+    (quote.lineItems.length ? quote.lineItems : [{ description: "", qty: 1, rate: 0 }]).forEach(addLineItem);
+
+    // Update UI for quotation mode
+    const dateLabel = $(".date-label-text");
+    if (dateLabel) dateLabel.textContent = 'Sah Sehingga';
+    $("#due-date").closest('label').hidden = false;
+    $("#download-pdf-btn").hidden = true;
+
+    setStatusOptions('quotations');
+    $("#doc-status").value = quote.status || 'draft';
+
+    const isConverted = quote.status === 'accepted' || !!quote.convertedInvoiceId;
+    $("#convert-btn").hidden = isConverted;
+    $("#delete-btn").hidden = false;
+    $("#editor-title").textContent = quote.quoteNumber;
+    updateEditorMeta({ ...quote, clientName: quote.clientName, niche: quote.niche, issueDate: quote.issueDate });
+    await renderQuotationList();
+    updateTotals();
+  } catch (err) {
+    console.error("Failed to load quotation:", err);
+    alert("Gagal memuatkan sebut harga.");
+  }
+}
+
+async function deleteCurrentQuotation() {
+  if (currentQuoteId == null) return;
+  try {
+    const quote = await getQuotation(currentQuoteId);
+    if (!confirm(`Padam sebut harga ${quote?.quoteNumber || ""}?`)) return;
+    await deleteQuotation(currentQuoteId);
+  } catch (err) {
+    console.error("Failed to delete quotation:", err);
+  }
+  await newQuotation();
+}
+
+async function renderQuotationList() {
+  const list = $("#quotation-list");
+  list.innerHTML = "";
+
+  let quotes;
+  try {
+    quotes = await getQuotations();
+  } catch (err) {
+    console.error("Failed to load quotation list:", err);
+    quotes = [];
+  }
+
+  if (quotes.length === 0) {
+    $("#empty-quote-list").hidden = false;
+    return;
+  }
+
+  $("#empty-quote-list").hidden = true;
+
+  quotes.forEach((q) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    if (q.id === currentQuoteId) btn.classList.add("active");
+    const niche = NICHES[q.niche]?.label || "";
+    const statusBadge = q.status === 'accepted' ? ' ✓' : '';
+    btn.innerHTML = `
+      <span class="inv-number">${escapeHTML(q.quoteNumber)}${statusBadge}</span>
+      <span class="inv-client">${escapeHTML(q.clientName)}</span>
+      ${niche ? `<span class="inv-niche">${escapeHTML(niche)}</span>` : ""}
+    `;
+    btn.addEventListener("click", () => {
+      switchTab('quotations');
+      loadQuotation(q.id);
+      closeSidebar();
+    });
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
+async function handleConvert() {
+  if (!currentQuoteId) return;
+  try {
+    const quote = await getQuotation(currentQuoteId);
+    if (!confirm(`Tukar sebut harga ${quote?.quoteNumber || ""} kepada invois?`)) return;
+    const invoice = await convertQuotation(currentQuoteId);
+    $("#convert-btn").hidden = true;
+    alert(`Berjaya ditukar kepada invois ${invoice.invoice_number || ""}`);
+    // Switch to invoices tab and load the new invoice
+    switchTab('invoices');
+    await loadInvoice(invoice.id);
+  } catch (err) {
+    alert("Gagal menukar: " + err.message);
+  }
 }
 
 async function renderInvoiceList() {
@@ -887,7 +1158,7 @@ function generatePDF() {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
   doc.setTextColor(...green900);
-  doc.text(business.name || "INVOICE", margin, y + 10);
+  if (business.name) doc.text(business.name, margin, y + 10);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -913,11 +1184,11 @@ function generatePDF() {
   doc.setTextColor(...green900);
   doc.text(`INVOICE NO. : ${data.invoiceNumber}`, pageW - margin, y + 30, { align: "right" });
 
-  const ssmNo = business.ssmNo || "003629343-U";
+  const ssmNo = business.ssmNo;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...slate);
-  doc.text(`SSM: ${ssmNo}`, pageW - margin, y + 43, { align: "right" });
+  if (ssmNo) doc.text(`SSM: ${ssmNo}`, pageW - margin, y + 43, { align: "right" });
 
   y = Math.max(bizY, y + 60) + 10;
 
@@ -1022,10 +1293,26 @@ function generatePDF() {
     doc.text(String(i + 1) + ".", colNo, y);
     const descLines = doc.splitTextToSize(item.description || "—", colQty - colDesc - 10);
     doc.text(descLines, colDesc, y);
+
+    // Item notes as grey sub-text
+    let notesY = y + (descLines.length * 12);
+    if (item.notes) {
+      doc.setFontSize(7.5);
+      doc.setTextColor(...slate);
+      doc.setFont("helvetica", "italic");
+      const notesLines = doc.splitTextToSize(item.notes, colQty - colDesc - 10);
+      doc.text(notesLines, colDesc, notesY);
+      notesY += notesLines.length * 9;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.setTextColor(...green900);
+    }
+
+    y = Math.max(notesY, y + 16);
     doc.text(String(item.qty), colQty, y, { align: "right" });
     doc.text(formatMoneyPlain(item.rate), colRate, y, { align: "right" });
     doc.text(formatMoneyPlain(amount), colAmt, y, { align: "right" });
-    y += Math.max(16, descLines.length * 12);
+    y += 16;
   });
 
   y += 8;
@@ -1159,7 +1446,7 @@ function loadSettingsForm(niche) {
   $("#business-email").value = business.email || "";
   $("#business-phone").value = business.phone || "";
   $("#business-address").value = business.address || "";
-  $("#ssm-no").value = business.ssmNo || "003629343-U";
+  $("#ssm-no").value = business.ssmNo || "";
   $("#bank-account-name").value = business.bankAccountName || "";
   $("#bank-name").value = business.bankName || "";
   $("#bank-account-no").value = business.bankAccountNo || "";
@@ -1181,7 +1468,7 @@ function saveSettings(e) {
     email: $("#business-email").value.trim(),
     phone: $("#business-phone").value.trim(),
     address: $("#business-address").value.trim(),
-    ssmNo: $("#ssm-no").value.trim() || "003629343-U",
+    ssmNo: $("#ssm-no").value.trim() || BUSINESS_CONFIG.ssmNo,
     bankAccountName: $("#bank-account-name").value.trim(),
     bankName: $("#bank-name").value.trim(),
     bankAccountNo: $("#bank-account-no").value.trim(),
@@ -1318,13 +1605,35 @@ function getSignatureData() {
 async function init() {
   populateNicheSelects();
 
-  $("#new-invoice-btn").addEventListener("click", async () => {
-    await newInvoice();
+  // Tab switching
+  $$('#tab-toggle .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  $("#new-record-btn").addEventListener("click", async () => {
+    if (currentTab === 'quotations') {
+      await newQuotation();
+    } else {
+      await newInvoice();
+    }
     closeSidebar();
   });
-  $("#save-btn").addEventListener("click", () => saveCurrentInvoice());
+  $("#save-btn").addEventListener("click", () => {
+    if (currentTab === 'quotations') {
+      saveCurrentQuotation();
+    } else {
+      saveCurrentInvoice();
+    }
+  });
+  $("#convert-btn").addEventListener("click", handleConvert);
   $("#download-pdf-btn").addEventListener("click", generatePDF);
-  $("#delete-btn").addEventListener("click", () => deleteCurrentInvoice());
+  $("#delete-btn").addEventListener("click", () => {
+    if (currentTab === 'quotations') {
+      deleteCurrentQuotation();
+    } else {
+      deleteCurrentInvoice();
+    }
+  });
   $("#add-line-btn").addEventListener("click", () => addLineItem());
   $("#tax-rate").addEventListener("input", updateTotals);
   $("#business-niche").addEventListener("change", onNicheChange);

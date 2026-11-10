@@ -581,6 +581,7 @@ function handleRate(session, text) {
     description: session.tempService,
     qty: qty,
     rate: itemRate,
+    notes: "",
   });
 
   const amount = qty * itemRate;

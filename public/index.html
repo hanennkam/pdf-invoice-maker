@@ -19,6 +19,11 @@
         <p class="subtitle">Cloudflare D1 · RM</p>
       </div>
 
+      <div class="tab-toggle" id="tab-toggle">
+        <button type="button" class="tab-btn active" data-tab="invoices">Invois</button>
+        <button type="button" class="tab-btn" data-tab="quotations">Sebut Harga</button>
+      </div>
+
       <div class="network-hint" id="network-hint">
         <strong>Akses dari iPhone</strong>
         <p>Pastikan Mac &amp; iPhone sama WiFi, kemudian buka:</p>
@@ -26,14 +31,20 @@
         <p class="hint-note">Jalankan: <code>python3 -m http.server 8080 --bind 0.0.0.0</code></p>
       </div>
 
-      <button type="button" class="btn btn-primary btn-block" id="new-invoice-btn">
+      <button type="button" class="btn btn-primary btn-block" id="new-record-btn">
         + Invois Baru
       </button>
 
-      <div class="sidebar-section">
+      <div class="sidebar-section" id="sidebar-section-invoices">
         <h2>Invois Tersimpan</h2>
         <ul class="invoice-list" id="invoice-list"></ul>
         <p class="empty-state" id="empty-list">Tiada invois lagi</p>
+      </div>
+
+      <div class="sidebar-section" id="sidebar-section-quotations" hidden>
+        <h2>Sebut Harga Tersimpan</h2>
+        <ul class="invoice-list" id="quotation-list"></ul>
+        <p class="empty-state" id="empty-quote-list">Tiada sebut harga lagi</p>
       </div>
 
       <div class="sidebar-footer">
@@ -49,6 +60,7 @@
           <p class="editor-meta" id="editor-meta">Isi butiran di bawah</p>
         </div>
         <div class="header-actions">
+          <button type="button" class="btn btn-primary" id="convert-btn" hidden>Tukar kepada Invois</button>
           <button type="button" class="btn btn-secondary" id="save-btn">Simpan</button>
           <button type="button" class="btn btn-primary" id="download-pdf-btn">Muat Turun PDF</button>
         </div>
@@ -73,8 +85,12 @@
               <input type="date" id="issue-date" required>
             </label>
             <label>
-              Tarikh Akhir Bayar
+              <span class="date-label-text">Tarikh Akhir Bayar</span>
               <input type="date" id="due-date">
+            </label>
+            <label>
+              Status
+              <select id="doc-status" required></select>
             </label>
           </div>
         </section>
@@ -239,6 +255,6 @@
   </dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.3/jspdf.umd.min.js"></script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=20261110"></script>
 </body>
 </html>

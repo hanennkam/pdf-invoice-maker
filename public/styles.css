@@ -101,6 +101,43 @@ body {
   opacity: 0.85;
 }
 
+/* Tab Toggle */
+.tab-toggle {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  background: #f1f5f9;
+  border-radius: 10px;
+  padding: 0.25rem;
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
 .sidebar-section {
   flex: 1;
   overflow: hidden;
@@ -380,6 +417,26 @@ textarea {
 
 .line-custom {
   margin-top: 0.25rem;
+}
+
+.line-notes {
+  width: 100%;
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  resize: vertical;
+  font-family: inherit;
+  color: #475569;
+  background: #f8fafc;
+  transition: border-color 0.15s;
+}
+
+.line-notes:focus {
+  outline: none;
+  border-color: #16a34a;
+  background: #fff;
 }
 
 .col-no { width: 36px; }
