@@ -1,109 +1,96 @@
-# Cara Menjalankan Invoice Maker
+# Panduan Invoice Maker
 
-Panduan langkah demi langkah untuk menjalankan PDF Invoice Maker.
-
----
-
-## Prasyarat
-
-- **Mac** dengan Python 3 dipasang (biasanya sudah tersedia)
-- **WiFi** yang sama antara Mac dan iPhone (jika ingin akses dari iPhone)
+Sistem invois, sebut harga, bayaran dan pelanggan untuk perniagaan anda. Berjalan di
+Cloudflare Workers + D1 — data sama di Mac, iPhone dan mana-mana peranti.
 
 ---
 
-## Langkah 1: Buka Terminal
-
-1. Tekan `Cmd + Space` untuk membuka Spotlight Search
-2. Taip **Terminal**, tekan `Enter`
-
----
-
-## Langkah 2: Navigasi ke Folder Projek
-
-Taip command berikut dan tekan `Enter`:
+## 1. Deploy (setiap kali kod berubah)
 
 ```bash
 cd ~/Projects/pdf-invoice-maker
+wrangler login        # sekali sahaja, atau bila token tamat
+wrangler deploy
 ```
 
----
+Tiada langkah migrasi pangkalan data. Pada permintaan pertama selepas deploy, Worker akan:
 
-## Langkah 3: Jalankan Server
+- cipta jadual baharu (`quotations`, `clients`, `payments`, `business_settings`, `app_settings`) jika belum ada;
+- tambah lajur baharu pada `invoices` (perkara/tajuk, diskaun, jumlah dibayar, dll.);
+- pisahkan nombor lama seperti `I-0115 SBM OFFSHORE` kepada **No.** `I-0115` + **Perkara** `SBM OFFSHORE`;
+- bina senarai pelanggan daripada invois sedia ada;
+- isi Profil Utama dengan maklumat HANENNKAM RISE VENTURES (boleh diubah di Tetapan).
 
-Taip salah satu dari command berikut dan tekan `Enter`:
+> Disyorkan: muat turun sandaran dahulu dengan
+> `wrangler d1 export invoice-db --remote --output=backup-sebelum-upgrade.sql`
 
-### Cara Mudah (menggunakan skrip):
+## 2. Kunci sistem dengan kata laluan (sangat disyorkan)
+
+Tanpa kata laluan, sesiapa yang tahu URL boleh lihat data pelanggan anda.
 
 ```bash
-bash start.sh
+wrangler secret put APP_PASSWORD
 ```
 
-### Cara Manual:
+Masukkan kata laluan pilihan anda. Selepas itu sistem akan minta log masuk (sesi kekal 30 hari
+per peranti). Untuk buang kunci: `wrangler secret delete APP_PASSWORD`.
+
+## 3. Pasang di iPhone seperti app
+
+Safari → buka URL sistem → butang **Share** → **Add to Home Screen**.
+
+---
+
+## Aliran kerja harian
+
+### Sebut harga → invois → bayaran → resit
+
+1. **Sebut Harga Baru** — pilih pelanggan (taip nama untuk cari), tambah item, simpan.
+2. Tekan **Hantar via WhatsApp** atau **Kongsi** (iPhone: hantar fail PDF terus ke WhatsApp).
+3. Bila pelanggan setuju, tekan **Tukar kepada Invois** — invois baharu dicipta dengan nombor seterusnya.
+4. Bila deposit/bayaran masuk, buka invois → panel **Bayaran** → **Rekod**.
+   Pilih *Deposit 50%* atau *Baki penuh*. Status invois bertukar automatik
+   (Belum Bayar → Bayaran Separa → Dibayar) dan **resit rasmi** PDF boleh dimuat turun.
+
+### Kemas kini invois lama yang sebenarnya sudah dibayar
+
+Sistem lama tiada rekod bayaran, jadi invois lama akan nampak *Belum Bayar* / *Tertunggak*.
+Pergi ke **Invois → Pilih**, tanda semua invois yang sudah dibayar, tekan **Tanda Dibayar**.
+
+### Ciri berguna
+
+| Ciri | Di mana |
+|------|---------|
+| Ringkasan jualan, kutipan, tertunggak | Papan Pemuka |
+| Cari & tapis ikut status, kategori, bulan | Senarai Invois / Sebut Harga |
+| Eksport CSV (untuk akaun / cukai) | Butang **CSV** di setiap senarai |
+| Harga terakhir diisi automatik | Taip nama item yang pernah digunakan |
+| Diskaun (RM atau %) dan SST | Editor → Diskaun & Cukai |
+| Duplikat invois (pesanan ulangan) | Editor → **Duplikat** |
+| Sejarah & baki setiap pelanggan | Pelanggan |
+| Logo, tandatangan, bank berbeza ikut kategori | Tetapan → Profil Perniagaan |
+| Format nombor (I-, Q-, RS-) | Tetapan → Penomboran & Lalai |
+| Sandaran penuh (JSON) | Tetapan → Data & Keselamatan |
+| Simpan pantas | `Cmd/Ctrl + S` dalam editor |
+
+### Profil perniagaan
+
+- **Profil Utama** dicetak pada semua dokumen.
+- Setiap **kategori** (Jersey, Media, Photobooth, Wedding) boleh ada nilai sendiri —
+  isi hanya medan yang berbeza; medan kosong guna Profil Utama.
+
+---
+
+## Pembangunan lokal
 
 ```bash
-python3 -m http.server 8080 --bind 0.0.0.0
+wrangler dev            # http://localhost:8787 dengan D1 lokal
 ```
 
-Skrip `start.sh` akan paparkan alamat IP secara automatik.
-
----
-
-## Langkah 4: Buka di Pelayar
-
-### Dari Mac (komputer yang sama):
-
-1. Buka Safari / Chrome
-2. Pergi ke: **http://localhost:8080**
-
-### Dari iPhone:
-
-1. Pastikan iPhone disambungkan ke **WiFi yang sama** dengan Mac
-2. Buka Safari
-3. Pergi ke alamat yang dipaparkan oleh `start.sh`, contoh: **http://192.168.1.14:8080**
-
-> **Petua:** Tambah ke Home Screen (Share → Add to Home Screen) untuk akses seperti app.
-
----
-
-## Langkah 5: Guna Invoice Maker
-
-1. **Profil Perniagaan** ― klik tab *Profil Perniagaan*, tetapkan nama, alamat, bank, dan nota lalai
-2. Pilih **Jenis Perniagaan** pada invois (Event Photobooth / Media Production / Sublimation Jersey / Wedding & Convocation)
-3. **Tambah Item** ― pilih perkhidmatan dari senarai dropdown, masukkan kuantiti dan harga
-4. **Isi Maklumat Pelanggan** ― nama, alamat, dan maklumat lain
-5. **Simpan** invois
-6. **Muat Turun PDF** ― klik butang muat turun
-
----
-
-## Langkah 6: Muat Turun PDF di iPhone
-
-1. Tekan butang **Muat Turun PDF**
-2. PDF akan dibuka dalam tab baru
-3. Tekan ikon **Share** (segi empat dengan anak panah ke atas)
-4. Pilih **Save to Files** untuk simpan
-
----
-
-## Langkah 7: Hentikan Server
-
-Apabila selesai, kembali ke Terminal dan tekan `Ctrl + C` untuk menghentikan server.
-
----
-
-## Nota Penting
-
-- Semua data disimpan dalam `localStorage` pelayar
-- Data **tidak dikongsi** antara Mac dan iPhone (setiap peranti ada storage sendiri)
-- Tiada data dihantar ke server cloud
-
----
-
-## Jika Ada Masalah
+## Jika ada masalah
 
 | Masalah | Penyelesaian |
 |---------|--------------|
-| Port 8080 sudah digunakan | Tukar nombor port dalam command, contoh `8081` |
-| iPhone tidak dapat sambung | Pastikan kedua-dua peranti di WiFi yang sama |
-| Firewall menyekat sambungan | Benarkan sambungan masuk untuk Python pada Mac |
-| IP tidak dijumpai | Cuba `ipconfig getifaddr en1` (WiFi adapter kedua) |
+| `Not logged in` semasa deploy | Jalankan `wrangler login` |
+| Halaman masih versi lama | Tarik untuk muat semula / tutup dan buka semula app |
+| Lupa kata laluan | `wrangler secret put APP_PASSWORD` untuk tetapkan yang baharu |

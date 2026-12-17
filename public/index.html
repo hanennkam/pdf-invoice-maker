@@ -1,260 +1,82 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ms">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#052e16">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Invois">
   <title>Invoice Maker</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div class="app">
+  <!-- Login (only shown when APP_PASSWORD is set on the Worker) -->
+  <div class="login-screen" id="login" hidden>
+    <form class="login-card" id="login-form">
+      <div class="brand-mark">IM</div>
+      <h1>Invoice Maker</h1>
+      <p class="muted">Masukkan kata laluan untuk teruskan.</p>
+      <label class="field">
+        <span>Kata laluan</span>
+        <input type="password" id="login-password" autocomplete="current-password" required autofocus>
+      </label>
+      <p class="form-error" id="login-error" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block">Log Masuk</button>
+    </form>
+  </div>
+
+  <div class="app" id="app" hidden>
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <h1>Invoice Maker</h1>
-        <p class="subtitle">Cloudflare D1 · RM</p>
+      <a class="brand" href="#/">
+        <span class="brand-mark" id="brand-mark">IM</span>
+        <span class="brand-text">
+          <strong id="brand-name">Invoice Maker</strong>
+          <small>Urus invois &amp; bayaran</small>
+        </span>
+      </a>
+
+      <div class="sidebar-actions">
+        <a class="btn btn-primary btn-block" href="#/invoices/new" data-icon="plus">Invois Baru</a>
+        <a class="btn btn-secondary btn-block" href="#/quotations/new" data-icon="plus">Sebut Harga Baru</a>
       </div>
 
-      <div class="tab-toggle" id="tab-toggle">
-        <button type="button" class="tab-btn active" data-tab="invoices">Invois</button>
-        <button type="button" class="tab-btn" data-tab="quotations">Sebut Harga</button>
-      </div>
-
-      <div class="network-hint" id="network-hint">
-        <strong>Akses dari iPhone</strong>
-        <p>Pastikan Mac &amp; iPhone sama WiFi, kemudian buka:</p>
-        <code id="network-url">http://[IP-Mac]:8080</code>
-        <p class="hint-note">Jalankan: <code>python3 -m http.server 8080 --bind 0.0.0.0</code></p>
-      </div>
-
-      <button type="button" class="btn btn-primary btn-block" id="new-record-btn">
-        + Invois Baru
-      </button>
-
-      <div class="sidebar-section" id="sidebar-section-invoices">
-        <h2>Invois Tersimpan</h2>
-        <ul class="invoice-list" id="invoice-list"></ul>
-        <p class="empty-state" id="empty-list">Tiada invois lagi</p>
-      </div>
-
-      <div class="sidebar-section" id="sidebar-section-quotations" hidden>
-        <h2>Sebut Harga Tersimpan</h2>
-        <ul class="invoice-list" id="quotation-list"></ul>
-        <p class="empty-state" id="empty-quote-list">Tiada sebut harga lagi</p>
-      </div>
+      <nav class="nav" id="nav">
+        <a href="#/" data-route="" data-icon="home">Papan Pemuka</a>
+        <a href="#/invoices" data-route="invoices" data-icon="invoice">Invois</a>
+        <a href="#/quotations" data-route="quotations" data-icon="quote">Sebut Harga</a>
+        <a href="#/payments" data-route="payments" data-icon="wallet">Bayaran &amp; Resit</a>
+        <a href="#/clients" data-route="clients" data-icon="users">Pelanggan</a>
+        <a href="#/settings" data-route="settings" data-icon="settings">Tetapan</a>
+      </nav>
 
       <div class="sidebar-footer">
-        <button type="button" class="btn btn-ghost btn-block" id="settings-btn">Profil Perniagaan</button>
+        <button type="button" class="btn btn-ghost btn-block btn-sm" id="logout-btn" data-icon="logout" hidden>Log Keluar</button>
       </div>
     </aside>
 
-    <main class="editor">
-      <header class="editor-header">
-        <button type="button" class="btn btn-ghost mobile-menu-btn" id="menu-btn" aria-label="Menu">☰</button>
-        <div class="editor-header-text">
-          <h2 id="editor-title">Invois Baru</h2>
-          <p class="editor-meta" id="editor-meta">Isi butiran di bawah</p>
-        </div>
-        <div class="header-actions">
-          <button type="button" class="btn btn-primary" id="convert-btn" hidden>Tukar kepada Invois</button>
-          <button type="button" class="btn btn-secondary" id="save-btn">Simpan</button>
-          <button type="button" class="btn btn-primary" id="download-pdf-btn">Muat Turun PDF</button>
-        </div>
-      </header>
+    <main class="main" id="view" tabindex="-1"></main>
 
-      <form id="invoice-form" class="invoice-form">
-        <section class="form-section">
-          <h3>Butiran Invois</h3>
-          <div class="form-grid two-col">
-            <label>
-              Jenis Perniagaan
-              <select id="business-niche" required></select>
-            </label>
-            <label>
-              No. Invois
-              <input type="text" id="invoice-number" required placeholder="I-0084">
-            </label>
-          </div>
-          <div class="form-grid two-col">
-            <label>
-              Tarikh Dikeluarkan
-              <input type="date" id="issue-date" required>
-            </label>
-            <label>
-              <span class="date-label-text">Tarikh Akhir Bayar</span>
-              <input type="date" id="due-date">
-            </label>
-            <label>
-              Status
-              <select id="doc-status" required></select>
-            </label>
-          </div>
-        </section>
-
-        <section class="form-section">
-          <h3>Bill To</h3>
-          <label>
-            Nama Pelanggan / Organisasi
-            <input type="text" id="client-name" required placeholder="NAQIB / UNIVERSITI MALAYSIA PAHANG">
-          </label>
-          <div class="form-grid two-col">
-            <label>
-              Emel
-              <input type="email" id="client-email" placeholder="billing@client.com">
-            </label>
-            <label>
-              Telefon
-              <input type="tel" id="client-phone" placeholder="+60 12-345 6789">
-            </label>
-          </div>
-          <label>
-            Alamat
-            <textarea id="client-address" rows="3" placeholder="AL-SULTAN ABDULLAH, 26600&#10;PEKAN, PAHANG, MALAYSIA"></textarea>
-          </label>
-        </section>
-
-        <section class="form-section">
-          <div class="section-header">
-            <div>
-              <h3>Item / Perkhidmatan</h3>
-              <p class="field-hint section-hint">Pilih perkhidmatan dari senarai pakej penuh ikut niche. Tambah baris untuk setiap servis yang digunakan. Pilih <strong>Custom</strong> jika tiada dalam senarai.</p>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="add-line-btn">+ Tambah Item</button>
-          </div>
-          <div class="line-items-mobile" id="line-items-mobile"></div>
-          <div class="line-items-table-wrap desktop-only">
-            <table class="line-items-table">
-              <thead>
-                <tr>
-                  <th class="col-no">No.</th>
-                  <th>Perkhidmatan</th>
-                  <th class="col-qty">Qty</th>
-                  <th class="col-rate">Kadar (RM)</th>
-                  <th class="col-amount">Jumlah</th>
-                  <th class="col-action"></th>
-                </tr>
-              </thead>
-              <tbody id="line-items-body"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="form-section totals-section">
-          <div class="totals">
-            <div class="totals-row">
-              <span>Jumlah Kecil</span>
-              <span id="subtotal-display">RM0.00</span>
-            </div>
-            <div class="totals-row tax-row">
-              <label class="tax-label">
-                Cukai / SST
-                <input type="number" id="tax-rate" min="0" max="100" step="0.01" value="0">
-                <span>%</span>
-              </label>
-              <span id="tax-display">RM0.00</span>
-            </div>
-            <div class="totals-row total-row">
-              <span>Jumlah Perlu Bayar</span>
-              <span id="total-display">RM0.00</span>
-            </div>
-          </div>
-        </section>
-
-        <section class="form-section">
-          <h3>Nota &amp; Terma Bayaran</h3>
-          <textarea id="notes" rows="5" placeholder="Terma bayaran, deposit, polisi pemulangan..."></textarea>
-          <p class="field-hint">Nota lalai diambil dari profil perniagaan. Boleh ubah untuk invois ini sahaja.</p>
-        </section>
-
-        <div class="form-actions">
-          <button type="button" class="btn btn-danger" id="delete-btn" hidden>Padam Invois</button>
-        </div>
-      </form>
-    </main>
+    <nav class="bottom-nav" id="bottom-nav">
+      <a href="#/" data-route="" data-icon="home"><span>Utama</span></a>
+      <a href="#/invoices" data-route="invoices" data-icon="invoice"><span>Invois</span></a>
+      <a href="#/invoices/new" class="bottom-nav-add" data-icon="plus" aria-label="Invois baru"></a>
+      <a href="#/quotations" data-route="quotations" data-icon="quote"><span>Sebut Harga</span></a>
+      <a href="#/more" data-route="more" data-icon="more"><span>Lagi</span></a>
+    </nav>
   </div>
 
-  <div class="sidebar-overlay" id="sidebar-overlay" hidden></div>
+  <div class="boot" id="boot"><div class="spinner"></div></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <dialog id="settings-dialog" class="dialog dialog-wide">
-    <form method="dialog" id="settings-form">
-      <header class="dialog-header">
-        <h2>Profil Perniagaan</h2>
-        <button type="button" class="btn-icon" id="close-settings" aria-label="Tutup">&times;</button>
-      </header>
-      <p class="dialog-desc">Setiap jenis perniagaan ada profil sendiri. Maklumat ini dipaparkan pada PDF.</p>
-
-      <div class="dialog-body">
-        <label>
-          Pilih Perniagaan
-          <select id="settings-niche"></select>
-        </label>
-
-        <label>
-          Nama Perniagaan
-          <input type="text" id="business-name" placeholder="HANENNKAM RISE VENTURES">
-        </label>
-        <label>
-          Emel
-          <input type="email" id="business-email" placeholder="bvrcodeapparel@gmail.com">
-        </label>
-        <label>
-          Telefon
-          <input type="tel" id="business-phone" placeholder="+60 16-823 4659">
-        </label>
-        <label>
-          Alamat
-          <textarea id="business-address" rows="3" placeholder="A-G-13, Tower 1&#10;Pekan, 26600, Pahang, MY"></textarea>
-        </label>
-        <label>
-          No. Pendaftaran SSM
-          <input type="text" id="ssm-no" placeholder="003629343-U">
-        </label>
-
-        <div class="form-divider">Maklumat Bank</div>
-
-        <label>
-          Nama Akaun Bank
-          <input type="text" id="bank-account-name" placeholder="HANENNKAM RISE VENTURES ENT.">
-        </label>
-        <div class="form-grid two-col">
-          <label>
-            Bank
-            <input type="text" id="bank-name" placeholder="MAYBANK">
-          </label>
-          <label>
-            No. Akaun
-            <input type="text" id="bank-account-no" placeholder="506230638578">
-          </label>
-        </div>
-
-        <label>
-          Nota Lalai (terma bayaran)
-          <textarea id="default-notes" rows="5" placeholder="1. Semua cek hendaklah..."></textarea>
-        </label>
-
-        <div class="form-divider">Tandatangan</div>
-        <label>
-          Nama Penandatangan
-          <input type="text" id="signer-name" placeholder="Nama penuh">
-        </label>
-        <div class="signature-field">
-          <span class="sig-label">Tandatangan (lukis di bawah)</span>
-          <canvas id="signature-pad" width="400" height="120"></canvas>
-          <button type="button" class="btn btn-ghost btn-sm" id="clear-signature" style="margin-top:0.35rem;">Padam Tandatangan</button>
-        </div>
-      </div>
-
-      <footer class="dialog-footer">
-        <button type="submit" class="btn btn-primary">Simpan Profil</button>
-      </footer>
-    </form>
-  </dialog>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.3/jspdf.umd.min.js"></script>
-  <script type="module" src="app.js?v=20261110"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/3.0.3/jspdf.umd.min.js" defer></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
