@@ -48,6 +48,7 @@ function generatePDFBuffer(invoiceData) {
       description: String(item.description || ""),
       qty: Number(item.qty) || 0,
       rate: Number(item.rate) || 0,
+      notes: String(item.notes || ""),
     })),
     taxRate: Number(invoiceData.taxRate) || 0,
     notes: String(invoiceData.notes || ""),
@@ -223,10 +224,26 @@ function generatePDFBuffer(invoiceData) {
     doc.text(String(i + 1) + ".", colNo, y);
     const descLines = doc.splitTextToSize(item.description || "—", colQty - colDesc - 10);
     doc.text(descLines, colDesc, y);
+
+    // Item notes as grey sub-text
+    let notesY = y + (descLines.length * 12);
+    if (item.notes) {
+      doc.setFontSize(7.5);
+      doc.setTextColor(...slate);
+      doc.setFont("helvetica", "italic");
+      const notesLines = doc.splitTextToSize(item.notes, colQty - colDesc - 10);
+      doc.text(notesLines, colDesc, notesY);
+      notesY += notesLines.length * 9;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.setTextColor(...green900);
+    }
+
+    y = Math.max(notesY, y + 16);
     doc.text(String(item.qty), colQty, y, { align: "right" });
     doc.text(formatMoneyPlain(item.rate), colRate, y, { align: "right" });
     doc.text(formatMoneyPlain(amount), colAmt, y, { align: "right" });
-    y += Math.max(16, descLines.length * 12);
+    y += 16;
   });
 
   y += 8;

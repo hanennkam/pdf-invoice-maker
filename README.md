@@ -1,38 +1,57 @@
 # PDF Invoice Maker
 
-A dual-platform invoice management system featuring a **Cloudflare Workers web app** (with D1 database) and a **WhatsApp bot** for generating professional A4 PDF invoices from chat. No API keys, no Business API — just scan a QR code and start invoicing.
+A small business back-office for invoices, quotations, payments and clients:
+a **Cloudflare Workers web app** (D1 database, no build step) plus a **WhatsApp bot**
+that generates A4 PDF invoices from chat.
 
-## Cloudflare Workers Web App (Backend)
+## Web App (Cloudflare Workers + D1)
 
-The root directory contains the Cloudflare Workers application that provides the web-based invoice interface backed by D1 (Cloudflare's SQLite database).
+### Features
 
-### Backend Architecture
+- **Dashboard** — outstanding, overdue, collected this month, open quotations, 12-month billed vs collected chart, top clients, sales by category.
+- **Invoices & quotations** — search, filter by status / category / period, CSV export, duplicate, quotation → invoice conversion.
+- **Payments & receipts** — record deposits / partial / full payments; invoice status updates automatically (Belum Bayar → Separa → Dibayar); official receipt PDF with amount in words; bulk "mark as paid".
+- **Clients** — built automatically from documents; autocomplete in the editor; per-client history and balance.
+- **PDFs** — invoice, quotation and receipt; long addresses and item lists wrap and page-break correctly; logo, signature, discount, SST, balance due.
+- **Sharing** — WhatsApp message with amount and bank details; on iPhone, share the PDF file directly.
+- **Settings** — main business profile with per-category overrides, numbering prefixes, default terms, JSON backup.
+- **Optional login** — set `APP_PASSWORD` as a Worker secret.
+
+### Structure
 
 ```
-├── src/index.js             # Cloudflare Worker — API routes, D1 queries, invoice CRUD
-├── schema.sql               # D1 database schema (clients, invoices, line items)
+├── src/index.js          # Worker: JSON API, auto schema migration, optional login
+├── schema.sql            # Reference copy of the data model (applied automatically)
 ├── public/
-│   ├── index.html           # SPA frontend
-│   ├── app.js               # UI logic
-│   ├── styles.css           # Styling
-│   └── storage.js           # Client-side storage helpers
-├── wrangler.jsonc           # Wrangler configuration (dev + deploy)
-└── start.sh                 # Dev server launcher
+│   ├── index.html        # SPA shell
+│   ├── css/app.css
+│   └── js/
+│       ├── main.js       # boot, login, hash router
+│       ├── api.js        # API client + cached settings/clients
+│       ├── pdf.js        # jsPDF invoice / quotation / receipt
+│       ├── catalog.js    # categories and suggested services
+│       ├── status.js     # status labels, overdue/expired logic
+│       ├── util.js       # formatting, dialogs, toasts
+│       └── views/        # dashboard, documents, editor, payments, clients, settings
+└── wrangler.jsonc
 ```
 
 ### Deploy
 
 ```bash
-npx wrangler deploy
-# or with npm:
-npm run deploy
+wrangler deploy
 ```
 
-### Local Development
+The database schema is created/upgraded on the first request after a deploy — no manual
+migration. Recommended once: `wrangler secret put APP_PASSWORD` to require a login.
+
+### Local development
 
 ```bash
-npx wrangler dev
+wrangler dev
 ```
+
+See [TUTORIAL.md](TUTORIAL.md) for the day-to-day guide (Bahasa Melayu).
 
 ## WhatsApp Bot
 
