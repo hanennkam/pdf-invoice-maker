@@ -205,16 +205,16 @@ function rowOut(row) {
 /* Schema / migrations (idempotent, runs once per isolate)             */
 /* ------------------------------------------------------------------ */
 
-let schemaReady = null;
+// Only a plain flag is shared between requests. Workers drops a promise whose
+// creating request has ended, so caching the migration promise globally made
+// every later request fail if the first one was cancelled mid-migration.
+// migrate() is idempotent, so concurrent first requests may each run it.
+let schemaDone = false;
 
-function ensureSchema(env) {
-  if (!schemaReady) {
-    schemaReady = migrate(env).catch((err) => {
-      schemaReady = null;
-      throw err;
-    });
-  }
-  return schemaReady;
+async function ensureSchema(env) {
+  if (schemaDone) return;
+  await migrate(env);
+  schemaDone = true;
 }
 
 const TABLES = {
